@@ -8,6 +8,16 @@ Logs and settings are in `%APPDATA%\SpaceEngineers\BinaryStar`. The plugin write
 
 To build: `dotnet build -c Release -p:Bin64="<your Space Engineers Bin64 folder>"`
 
+## Install (test version)
+1. Install Pulsar and add the Real Stars mod to your world.
+2. Download `BinaryStarPlugin.dll` from the Releases page.
+3. Right-click the file, open Properties and tick **Unblock** if it's there.
+4. Put it in `%APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin` (create the folder if needed).
+5. Start the game through Pulsar, enable the plugin in the **Plugins** menu and restart.
+
+If something breaks, send `%APPDATA%\SpaceEngineers\BinaryStar\shader_loader.txt`,
+`%APPDATA%\SpaceEngineers\SpaceEngineers.log` and your game version.
+
 ## Chat commands
 `/star2 sat 0-4`, `/star2 bright 0-4`, `/star2 color R G B`, `/star2 color auto`, `/star2 reset`
 
