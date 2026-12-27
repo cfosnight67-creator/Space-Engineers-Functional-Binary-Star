@@ -1,35 +1,25 @@
 using System;
 using System.IO;
+using HarmonyLib;
 
 namespace BinaryStarPlugin
 {
     internal static class Paths
     {
-        static readonly string Dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SpaceEngineers", "BinaryStar");
-        public static string Settings => Path.Combine(Dir, "star2_settings.txt");
+        public static string Settings => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "SpaceEngineers", "BinaryStar", "star2_settings.txt");
 
-        static readonly object _appendLock = new object();
-
-        public static void Append(string name, string line)
+        // Problems only, written to SpaceEngineers.log
+        public static void Error(string message)
         {
             try
             {
-                lock (_appendLock)
-                {
-                    Directory.CreateDirectory(Dir);
-                    File.AppendAllText(Path.Combine(Dir, name), line + Environment.NewLine);
-                }
-            }
-            catch (Exception) { }
-        }
-
-        public static void Write(string name, string content)
-        {
-            try
-            {
-                Directory.CreateDirectory(Dir);
-                File.WriteAllText(Path.Combine(Dir, name), content);
+                var type = AccessTools.TypeByName("VRage.Utils.MyLog");
+                object log = AccessTools.Property(type, "Default")?.GetValue(null, null)
+                    ?? AccessTools.Field(type, "Default")?.GetValue(null);
+                AccessTools.Method(type, "WriteLine", new[] { typeof(string) })
+                    ?.Invoke(log, new object[] { "BinaryStar: " + message });
             }
             catch (Exception) { } // logging must never crash the game
         }

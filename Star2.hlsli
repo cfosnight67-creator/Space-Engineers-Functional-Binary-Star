@@ -26,6 +26,7 @@ float SampleStar2Cascade(Texture2D<float> map, matrix viewProj, float bias, floa
 
     uint w, h;
     map.GetDimensions(w, h);
+    bias *= 8192.0f / (float)w; // bigger texels need more bias
     int2 size = int2(w, h);
     int2 baseTexel = int2(floor(uv * size - 0.5f));
     float2 f = frac(uv * size - 0.5f);

@@ -12,10 +12,8 @@ namespace BinaryStarPlugin
     {
         static readonly object _lock = new object();
         static readonly Dictionary<string, string> _done = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        static volatile bool _hooked, _anyCall, _seenLightDir;
+        static volatile bool _hooked, _seenLightDir;
         static int _ticks;
-
-        static void Log(string s) => Paths.Append("shader_loader.txt", DateTime.Now + " " + s);
 
         // Called every game update. If LightDir was compiled before the hook
         // was installed, ask the renderer to reload its shaders, once.
@@ -28,13 +26,12 @@ namespace BinaryStarPlugin
                 var reload = proxy == null ? null : AccessTools.Method(proxy, "ReloadEffects", Type.EmptyTypes);
                 if (reload == null)
                 {
-                    Log("LightDir not seen, and MyRenderProxy.ReloadEffects() was not found");
+                    Paths.Error("LightDir not seen, and MyRenderProxy.ReloadEffects() was not found");
                     return;
                 }
-                Log("LightDir not seen yet, requesting shader reload");
                 reload.Invoke(null, null);
             }
-            catch (Exception e) { Log(e.ToString()); }
+            catch (Exception e) { Paths.Error(e.ToString()); }
         }
 
         static IEnumerable<MethodBase> TargetMethods()
@@ -45,14 +42,13 @@ namespace BinaryStarPlugin
                 m.GetParameters().Length > 0 && m.GetParameters()[0].ParameterType == typeof(string))
                 .Cast<MethodBase>().ToList();
             _hooked = found.Count > 0;
-            Log("loader started, hooking " + found.Count + " methods");
+            if (!_hooked) Paths.Error("no shader compiler methods to hook, star 2 lighting is off");
             return found;
         }
 
         static void Prefix(ref string __0)
         {
             if (__0 == null) return;
-            if (!_anyCall) { _anyCall = true; Log("first hook call: " + __0); }
             // The game can mix separators, e.g. Shaders\Lighting/LightDir.hlsl
             var path = __0.Replace('/', '\\');
             if (!path.EndsWith(@"\Lighting\LightDir.hlsl", StringComparison.OrdinalIgnoreCase)) return;
@@ -62,7 +58,6 @@ namespace BinaryStarPlugin
                 string result;
                 if (!_done.TryGetValue(path, out result))
                 {
-                    Log("LightDir requested as " + __0);
                     result = Build(path);
                     _done[path] = result;
                 }
@@ -77,25 +72,24 @@ namespace BinaryStarPlugin
                 var source = File.ReadAllText(original);
                 if (source.Contains("Star2ShadowMap"))
                 {
-                    Log("LightDir is already hand-modified, left alone");
+                    Paths.Error("LightDir is already hand-modified, left alone");
                     return original;
                 }
                 var patched = ShaderPatch.Apply(source);
                 if (patched == null)
                 {
-                    Log("LightDir doesn't match the expected lines, star 2 lighting is off");
+                    Paths.Error("LightDir doesn't match the expected lines, star 2 lighting is off");
                     return original;
                 }
                 var dir = Path.GetDirectoryName(original);
                 var copy = Path.Combine(dir, "LightDir.BinaryStar.hlsl");
                 File.WriteAllText(Path.Combine(dir, "Star2.hlsli"), Hlsl);
                 File.WriteAllText(copy, patched);
-                Log("using patched copy " + copy);
                 return copy;
             }
             catch (Exception e)
             {
-                Log(e.ToString());
+                Paths.Error(e.ToString());
                 return original;
             }
         }
@@ -128,6 +122,7 @@ float SampleStar2Cascade(Texture2D<float> map, matrix viewProj, float bias, floa
 
     uint w, h;
     map.GetDimensions(w, h);
+    bias *= 8192.0f / (float)w; // bigger texels need more bias
     int2 size = int2(w, h);
     int2 baseTexel = int2(floor(uv * size - 0.5f));
     float2 f = frac(uv * size - 0.5f);

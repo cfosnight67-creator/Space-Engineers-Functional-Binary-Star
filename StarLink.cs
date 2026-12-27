@@ -50,7 +50,9 @@ namespace BinaryStarPlugin
 
         static void Find()
         {
-            _manager = _primary = _secondary = null;
+            // Build into locals: clearing the fields first let Real Stars update mid-scan
+            // with no primary set, which blends both stars into the game sun.
+            object manager = null, primary = null, secondary = null;
             foreach (var t in AppDomain.CurrentDomain.GetAssemblies()
                 .SelectMany(a => AccessTools.GetTypesFromAssembly(a)).Where(t => t.Name == "SunManager"))
             {
@@ -62,26 +64,26 @@ namespace BinaryStarPlugin
                 // Biggest radius first among equals: that one is the game's sun
                 var order = stars.OrderByDescending(s => Math.Round(Power(s)))
                     .ThenByDescending(s => Convert.ToDouble(Get(Get(s, "starInfo"), "Radius"))).ToList();
-                _manager = m; _primary = order[0]; _secondary = order[1];
+                manager = m; primary = order[0]; secondary = order[1];
                 if (_patched != t)
                 {
-                    var update = AccessTools.Method(_primary.GetType(), "Update");
+                    var update = AccessTools.Method(primary.GetType(), "Update");
                     new Harmony("binarystar.primary").Patch(update,
                         postfix: new HarmonyMethod(typeof(StarLink), nameof(OnlyPrimary)));
                     _patched = t;
                 }
             }
+            _manager = manager; _primary = primary; _secondary = secondary;
         }
 
         static void OnlyPrimary(object __instance, List<float> starBrightness, bool __result)
         {
-            if (_primary != null && !__result && starBrightness.Count > 0 && !ReferenceEquals(__instance, _primary))
+            if (Plugin.Enabled && _primary != null && !__result && starBrightness.Count > 0 && !ReferenceEquals(__instance, _primary))
                 starBrightness[starBrightness.Count - 1] = 0f;
         }
 
         static float _sat = 0.35f, _bright = 1f;
         static double[] _custom;
-        static bool _loaded;
         static string SettingsFile => Paths.Settings;
 
         static double[] Tint(double[] auto)
@@ -91,16 +93,20 @@ namespace BinaryStarPlugin
             return c.Select(v => Math.Max(0, Math.Min(255, gray + (v - gray) * _sat))).ToArray();
         }
 
+        public static void LoadSettings()
+        {
+            try
+            {
+                if (System.IO.File.Exists(SettingsFile))
+                    foreach (var line in System.IO.File.ReadAllLines(SettingsFile)) Apply(line);
+            }
+            catch (Exception e) { Paths.Error(e.ToString()); }
+        }
+
         static void Hook()
         {
             try
             {
-                if (!_loaded)
-                {
-                    _loaded = true;
-                    if (System.IO.File.Exists(SettingsFile))
-                        foreach (var line in System.IO.File.ReadAllLines(SettingsFile)) Apply(line);
-                }
                 object u = Utilities();
                 if (u == null) return;
                 var ev = u.GetType().GetEvent("MessageEntered");
@@ -109,15 +115,25 @@ namespace BinaryStarPlugin
                 ev.RemoveEventHandler(u, handler);
                 ev.AddEventHandler(u, handler);
             }
-            catch (Exception e) { Log(e); }
+            catch (Exception e) { Paths.Error(e.ToString()); }
+        }
+
+        public static void Unhook()
+        {
+            try
+            {
+                object u = Utilities();
+                if (u == null) return;
+                var ev = u.GetType().GetEvent("MessageEntered");
+                var handler = Delegate.CreateDelegate(ev.EventHandlerType, typeof(StarLink).GetMethod("OnChat",
+                    BindingFlags.NonPublic | BindingFlags.Static));
+                ev.RemoveEventHandler(u, handler);
+                _patched = null; // patch again if the plugin is initialised again
+            }
+            catch (Exception e) { Paths.Error(e.ToString()); }
         }
 
         static object Utilities() => Member(null, AccessTools.TypeByName("Sandbox.ModAPI.MyAPIGateway"), "Utilities");
-
-        static void Log(Exception e)
-        {
-            Paths.Write("command_error.txt", e.ToString());
-        }
 
         static bool Apply(string command)
         {
@@ -125,6 +141,10 @@ namespace BinaryStarPlugin
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             var any = System.Globalization.NumberStyles.Float;
             float a, b, c;
+            int res;
+            if (p.Length == 1 && (p[0] == "on" || p[0] == "off")) { Plugin.Enabled = p[0] == "on"; return true; }
+            if (p.Length == 2 && p[0] == "res" && int.TryParse(p[1], out res)
+                && (res == 1024 || res == 2048 || res == 4096 || res == 8192)) { Plugin.ShadowResolution = res; return true; }
             if (p.Length == 1 && p[0] == "reset") { _sat = 0.35f; _bright = 1f; _custom = null; return true; }
             if (p.Length == 2 && p[0] == "color" && p[1] == "auto") { _custom = null; return true; }
             if (p.Length == 2 && float.TryParse(p[1], any, inv, out a) && a >= 0 && a <= 4)
@@ -148,18 +168,22 @@ namespace BinaryStarPlugin
             try
             {
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
-                string reply = "sat 0-4, bright 0-4, color R G B, color auto, reset";
+                string reply = "on, off, res 1024/2048/4096/8192, sat 0-4, bright 0-4, color R G B, color auto, reset";
                 if (Apply(message.Substring(6)))
                 {
                     string color = _custom == null ? "color auto" : string.Format(inv, "color {0} {1} {2}", _custom[0], _custom[1], _custom[2]);
                     System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsFile));
-                    System.IO.File.WriteAllLines(SettingsFile, new[] { "sat " + _sat.ToString(inv), "bright " + _bright.ToString(inv), color });
-                    reply = "sat " + _sat.ToString(inv) + ", bright " + _bright.ToString(inv) + ", " + color;
+                    System.IO.File.WriteAllLines(SettingsFile, new[] { "sat " + _sat.ToString(inv), "bright " + _bright.ToString(inv), color,
+                        Plugin.Enabled ? "on" : "off", "res " + Plugin.ShadowResolution });
+                    reply = (Plugin.Enabled ? "on" : "off") + ", res " + Plugin.ShadowResolution + ", sat " + _sat.ToString(inv)
+                        + ", bright " + _bright.ToString(inv) + ", " + color;
+                    if (message.StartsWith("/star2 res") && !Star2ShadowState.CanResize)
+                        reply += " (restart the game to apply the new size)";
                 }
                 object u = Utilities();
                 u.GetType().GetMethod("ShowMessage", new[] { typeof(string), typeof(string) }).Invoke(u, new object[] { "Star2", reply });
             }
-            catch (Exception e) { Log(e); }
+            catch (Exception e) { Paths.Error(e.ToString()); }
         }
 
         static double[] _good; static int _held;
@@ -206,7 +230,7 @@ namespace BinaryStarPlugin
             catch (Exception e)
             {
                 Strength = 0f; _secondary = null;
-                Paths.Write("starlink_error.txt", e.ToString());
+                Paths.Error(e.ToString());
             }
         }
     }

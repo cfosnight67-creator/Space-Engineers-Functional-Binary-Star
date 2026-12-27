@@ -29,12 +29,9 @@ namespace BinaryStarPlugin
 
     internal static class Star2ShadowState
     {
-        public const int Resolution = 8192;
         public const float OrthoHalfExtent = 10.0f;
         public const float OrthoDepth = 200.0f;
-        public const int FarResolution = 8192;
         public const float FarHalfExtent = 400.0f;
-        public const int MidResolution = 8192;
         public const float MidHalfExtent = 50.0f;
         public static object MidDsv, MidDsvRo, MidSrv;
         public static object FarDsv, FarDsvRo, FarSrv;
@@ -54,15 +51,51 @@ namespace BinaryStarPlugin
         public static double[] LocalRows = new double[16];
 
         private static bool _allocAttempted;
+        public static int AllocatedResolution;
+        private static object _farTexture, _midTexture;
+
+        static object DepthStencilManager()
+        {
+            Type t = AccessTools.TypeByName("VRage.Render11.Common.MyManagers");
+            return t == null ? null : AccessTools.Field(t, "DepthStencils")?.GetValue(null);
+        }
+
+        static MethodInfo DisposeMethod(object manager) =>
+            manager == null ? null : AccessTools.Method(manager.GetType(), "DisposeTex");
+
+        public static bool CanResize => DisposeMethod(DepthStencilManager()) != null;
+
+        // Render thread only. Frees the three maps so they can be made at the new size.
+        static bool ReleaseMaps()
+        {
+            object manager = DepthStencilManager();
+            MethodInfo dispose = DisposeMethod(manager);
+            if (dispose == null) return false;
+            ShadowPassActive = false;
+            foreach (object texture in new[] { DepthTexture, _farTexture, _midTexture })
+                if (texture != null) dispose.Invoke(manager, new[] { texture });
+            DepthTexture = _farTexture = _midTexture = null;
+            DepthDsv = DepthDsvRo = DepthSrv = null;
+            FarDsv = FarDsvRo = FarSrv = null;
+            MidDsv = MidDsvRo = MidSrv = null;
+            AllocatedResolution = 0;
+            return true;
+        }
         private static Type _mappingType;
         private static MethodInfo _unmap;
 
         public static void EnsureResources()
         {
-            if (_allocAttempted)
-                return;
-            _allocAttempted = true;
+            EnsureConstantBuffer();
+            if (!Plugin.Enabled) return;
+            int wanted = Plugin.ShadowResolution;
+            if (wanted == AllocatedResolution) return;
+            if (AllocatedResolution != 0 && !ReleaseMaps()) return; // keep the old size
+            CreateMaps(wanted);
+        }
 
+        static void CreateMaps(int size)
+        {
             Type mgrType = AccessTools.TypeByName("VRage.Render11.Common.MyManagers");
             if (mgrType == null)
                 return;
@@ -75,7 +108,7 @@ namespace BinaryStarPlugin
                 {
                     DepthTexture = createDs.Invoke(dsMgr, new object[]
                     {
-                        "Star2ShadowMap", Resolution, Resolution, false, 1, 0
+                        "Star2ShadowMap", size, size, false, 1, 0
                     });
                     if (DepthTexture != null)
                     {
@@ -94,7 +127,8 @@ namespace BinaryStarPlugin
             if (dsMgr != null)
             {
                 object far = AccessTools.Method(dsMgr.GetType(), "CreateDepthStencil").Invoke(dsMgr,
-                    new object[] { "Star2ShadowMapFar", FarResolution, FarResolution, false, 1, 0 });
+                    new object[] { "Star2ShadowMapFar", size, size, false, 1, 0 });
+                _farTexture = far;
                 Type ft = far.GetType();
                 FarDsv = AccessTools.Property(ft, "Dsv")?.GetValue(far, null) ?? far;
                 FarDsvRo = AccessTools.Property(ft, "Dsv_ro")?.GetValue(far, null)
@@ -106,7 +140,8 @@ namespace BinaryStarPlugin
             if (dsMgr != null)
             {
                 object mid = AccessTools.Method(dsMgr.GetType(), "CreateDepthStencil").Invoke(dsMgr,
-                    new object[] { "Star2ShadowMapMid", MidResolution, MidResolution, false, 1, 0 });
+                    new object[] { "Star2ShadowMapMid", size, size, false, 1, 0 });
+                _midTexture = mid;
                 Type mt = mid.GetType();
                 MidDsv = AccessTools.Property(mt, "Dsv")?.GetValue(mid, null) ?? mid;
                 MidDsvRo = AccessTools.Property(mt, "Dsv_ro")?.GetValue(mid, null)
@@ -114,6 +149,15 @@ namespace BinaryStarPlugin
                 MidSrv = AccessTools.Property(mt, "SrvDepth")?.GetValue(mid, null)
                     ?? AccessTools.Property(mt, "Srv")?.GetValue(mid, null) ?? mid;
             }
+            AllocatedResolution = size;
+        }
+
+        static void EnsureConstantBuffer()
+        {
+            if (_allocAttempted) return;
+            Type mgrType = AccessTools.TypeByName("VRage.Render11.Common.MyManagers");
+            if (mgrType == null) return;
+            _allocAttempted = true;
             object bufMgr = AccessTools.Field(mgrType, "Buffers")?.GetValue(null);
             if (bufMgr != null)
             {
@@ -184,7 +228,9 @@ namespace BinaryStarPlugin
                 object dataBox = mapSub.Invoke(dc, new object[] { nativeBuf, 0, writeDiscard, noneFlags });
 
                 IntPtr dataPtr = (IntPtr)AccessTools.Field(dataBox.GetType(), "DataPointer").GetValue(dataBox);
-                CurrentConstants.ParamsPad1 = StarLink.Packed; CurrentConstants.ToLightPad = StarLink.Strength;
+                CurrentConstants.ParamsPad1 = StarLink.Packed;
+                CurrentConstants.ToLightPad = Plugin.Enabled ? StarLink.Strength : 0f;
+                if (!Plugin.Enabled) CurrentConstants.Star2ShadowEnabled = 0f;
                 Marshal.StructureToPtr(CurrentConstants, dataPtr, false);
 
                 foreach (MethodInfo um in dc.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance))
@@ -327,13 +373,13 @@ namespace BinaryStarPlugin
                 _failed = true;
                 Star2ShadowState.ShadowPassActive = false;
                 Star2ShadowState.CurrentConstants.Star2ShadowEnabled = 0f;
-                Paths.Write("shadow_error.txt", e.ToString());
+                Paths.Error(e.ToString());
             }
         }
 
         static void AddStar2Queries(object[] __args)
         {
-            if (!Plugin.Enabled || __args == null || __args.Length < 2)
+            if (__args == null || __args.Length < 2)
                 return;
 
             IList queries = __args[1] as IList;
@@ -341,6 +387,14 @@ namespace BinaryStarPlugin
                 return;
 
             Star2ShadowState.EnsureResources();
+            if (!Plugin.Enabled)
+            {
+                // Keep the chat command and star tracking alive so it can be turned back on
+                float x = 0f, y = 0f, z = 0f;
+                StarLink.Update(ref x, ref y, ref z);
+                Star2ShadowState.ShadowPassActive = false;
+                return;
+            }
 
             if (!_initialized)
             {
@@ -410,7 +464,7 @@ namespace BinaryStarPlugin
             for (int c = midOk ? 2 : 1; c >= 0; c--) // far first, so near is left in CurrentConstants
             {
             Star2ShadowState.BuildHalfExtent = c == 2 ? Star2ShadowState.MidHalfExtent : c == 1 ? Star2ShadowState.FarHalfExtent : Star2ShadowState.OrthoHalfExtent;
-            Star2ShadowState.BuildResolution = c == 2 ? Star2ShadowState.MidResolution : c == 1 ? Star2ShadowState.FarResolution : Star2ShadowState.Resolution;
+            Star2ShadowState.BuildResolution = Star2ShadowState.AllocatedResolution;
             Star2ShadowState.SetOrthoViewProj(toLightX, toLightY, toLightZ, out float fwdX, out float fwdY, out float fwdZ);
             if (c == 1) farRows = (double[])Star2ShadowState.LocalRows.Clone();
             if (c == 2) midRows = (double[])Star2ShadowState.LocalRows.Clone();

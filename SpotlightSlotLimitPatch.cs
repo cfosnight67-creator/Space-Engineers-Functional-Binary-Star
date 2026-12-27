@@ -17,8 +17,7 @@ namespace BinaryStarPlugin
             var list = new List<CodeInstruction>(instructions);
             var hits = list.FindAll(i => i.opcode == OpCodes.Ldc_I4_4);
             if (hits.Count == 1) hits[0].opcode = OpCodes.Ldc_I4_1;
-            Paths.Write("spotlight_patch.txt",
-                hits.Count == 1 ? "OK: spotlights limited to 1" : "NOT APPLIED, matches=" + hits.Count);
+            if (hits.Count != 1) Paths.Error("spotlight limit NOT APPLIED, matches=" + hits.Count);
             return list;
         }
     }
