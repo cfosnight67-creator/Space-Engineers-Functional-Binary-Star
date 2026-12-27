@@ -1,0 +1,83 @@
+// Binary star lighting. Include after Light.hlsli.
+Texture2D<float> Star2ShadowMap : register(t30);
+Texture2D<float> Star2ShadowMapFar : register(t31);
+Texture2D<float> Star2ShadowMapMid : register(t32);
+
+cbuffer Star2ShadowConstants : register(b7)
+{
+    matrix Star2ViewProj;
+    float  Star2ShadowEnabled;
+    float  Star2ShadowBias;
+    float2 _star2ParamsPad;
+    float3 Star2ToLight;
+    float  _star2ToLightPad;
+    matrix Star2FarViewProj;
+    matrix Star2MidViewProj;
+};
+
+float SampleStar2Cascade(Texture2D<float> map, matrix viewProj, float bias, float3 worldPos, out float weight)
+{
+    weight = 0.0f;
+    float4 clipPos = mul(float4(worldPos, 1.0f), viewProj);
+    float3 ndc = clipPos.xyz / max(clipPos.w, 0.0001f);
+    float2 uv = float2(ndc.x * 0.5f + 0.5f, -ndc.y * 0.5f + 0.5f);
+    if (any(uv <= 0.0f) || any(uv >= 1.0f) || ndc.z <= 0.0f || ndc.z >= 1.0f)
+        return 1.0f;
+
+    uint w, h;
+    map.GetDimensions(w, h);
+    int2 size = int2(w, h);
+    int2 baseTexel = int2(floor(uv * size - 0.5f));
+    float2 f = frac(uv * size - 0.5f);
+    float sum = 0.0f;
+    [unroll]
+    for (int oy = -1; oy <= 2; oy++)
+    {
+        [unroll]
+        for (int ox = -1; ox <= 2; ox++)
+        {
+            int2 t = clamp(baseTexel + int2(ox, oy), int2(0, 0), size - 1);
+            float wx = ox == -1 ? 1.0f - f.x : (ox == 2 ? f.x : 1.0f);
+            float wy = oy == -1 ? 1.0f - f.y : (oy == 2 ? f.y : 1.0f);
+            sum += (ndc.z - bias <= map.Load(int3(t, 0))) ? wx * wy : 0.0f;
+        }
+    }
+    float edge = min(min(uv.x, 1.0f - uv.x), min(uv.y, 1.0f - uv.y));
+    weight = smoothstep(0.0f, 0.1f, edge);
+    return sum / 9.0f;
+}
+
+float SampleStar2Shadow(float3 worldPos)
+{
+    if (Star2ShadowEnabled < 0.5f)
+        return 1.0f;
+
+    float nearW, farW;
+    float nearLit = SampleStar2Cascade(Star2ShadowMap, Star2ViewProj, Star2ShadowBias, worldPos, nearW);
+    nearW *= 1.0f - smoothstep(5.0f, 10.0f, length(worldPos)); // NEAR BLEND
+    float farLit = SampleStar2Cascade(Star2ShadowMapFar, Star2FarViewProj, _star2ParamsPad.x, worldPos, farW);
+    farW *= 1.0f - smoothstep(320.0f, 400.0f, length(worldPos)); // FAR CUTOFF
+    float midW;
+    float midLit = SampleStar2Cascade(Star2ShadowMapMid, Star2MidViewProj, 0.00003f, worldPos, midW);
+    midW *= 1.0f - smoothstep(40.0f, 50.0f, length(worldPos)); // MID BLEND
+    return lerp(lerp(lerp(1.0f, farLit, farW), midLit, midW), nearLit, nearW);
+}
+
+// Evaluates Star 2 diffuse + specular lighting using the engine's CalculateLight BRDF
+float3 EvalStar2Light(SurfaceInterface input, float sun2Shadow)
+{
+    if (length(Star2ToLight) < 0.0001f) return 0;
+    float3 toLight = normalize(Star2ToLight);
+    uint packedRgb = (uint)_star2ParamsPad.y; float3 tint = float3((packedRgb >> 16) & 255, (packedRgb >> 8) & 255, packedRgb & 255) / 255.0; float3 color = dot(frame_.Light.directionalLightColor, float3(0.2126, 0.7152, 0.0722)) * pow(tint, 2.2) * _star2ToLightPad;
+    float3 star2Lit = CalculateLight(
+        input,
+        toLight,
+        color,
+        frame_.Light.directionalLightSpecularColor * _star2ToLightPad,
+        frame_.Light.directionalLightGlossFactor,
+        frame_.Light.directionalLightDiffuseFactor,
+        frame_.Light.directionalLightSpecularFactor
+    );
+    return star2Lit * saturate(sun2Shadow);
+}
+

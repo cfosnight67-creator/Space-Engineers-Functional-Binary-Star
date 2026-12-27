@@ -1,0 +1,213 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+
+namespace BinaryStarPlugin
+{
+    internal static class StarLink
+    {
+        public static float Packed, Strength;
+        static object _primary, _secondary, _manager;
+        static Type _patched;
+        static int _tick;
+
+        static readonly Dictionary<string, Func<object, object>> _members = new Dictionary<string, Func<object, object>>();
+        static Type _sector, _core;
+        static MethodInfo _convert, _gravity;
+
+        static object Member(object o, Type t, string n)
+        {
+            string key = t.FullName + "." + n;
+            Func<object, object> read;
+            if (!_members.TryGetValue(key, out read))
+            {
+                var f = AccessTools.Field(t, n);
+                if (f != null) read = f.GetValue;
+                else
+                {
+                    var p = AccessTools.Property(t, n);
+                    if (p != null) read = x => p.GetValue(x, null);
+                }
+                if (read != null) _members[key] = read;
+            }
+            return read?.Invoke(o);
+        }
+        static object Get(object o, string n) => Member(o, o.GetType(), n);
+        static double[] V(object v) => new[] { "X", "Y", "Z" }.Select(n => Convert.ToDouble(Get(v, n))).ToArray();
+        static double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        static double[] Cross(double[] a, double[] b) => new[] {
+            a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+        static double[] Unit(double[] a) { double l = Math.Sqrt(Dot(a, a)); return a.Select(x => x / l).ToArray(); }
+        static double Power(object s)
+        {
+            object i = Get(s, "starInfo");
+            double r = Convert.ToDouble(Get(i, "Radius"));
+            return r * r * Convert.ToDouble(Get(i, "LightBrightness"));
+        }
+
+        static void Find()
+        {
+            _manager = _primary = _secondary = null;
+            foreach (var t in AppDomain.CurrentDomain.GetAssemblies()
+                .SelectMany(a => AccessTools.GetTypesFromAssembly(a)).Where(t => t.Name == "SunManager"))
+            {
+                object m = Member(null, t, "Instance");
+                var list = m == null ? null : Get(m, "sunComps") as IEnumerable;
+                if (list == null) continue;
+                var stars = list.Cast<object>().ToList();
+                if (stars.Count < 2) continue;
+                // Biggest radius first among equals: that one is the game's sun
+                var order = stars.OrderByDescending(s => Math.Round(Power(s)))
+                    .ThenByDescending(s => Convert.ToDouble(Get(Get(s, "starInfo"), "Radius"))).ToList();
+                _manager = m; _primary = order[0]; _secondary = order[1];
+                if (_patched != t)
+                {
+                    var update = AccessTools.Method(_primary.GetType(), "Update");
+                    new Harmony("binarystar.primary").Patch(update,
+                        postfix: new HarmonyMethod(typeof(StarLink), nameof(OnlyPrimary)));
+                    _patched = t;
+                }
+            }
+        }
+
+        static void OnlyPrimary(object __instance, List<float> starBrightness, bool __result)
+        {
+            if (_primary != null && !__result && starBrightness.Count > 0 && !ReferenceEquals(__instance, _primary))
+                starBrightness[starBrightness.Count - 1] = 0f;
+        }
+
+        static float _sat = 0.35f, _bright = 1f;
+        static double[] _custom;
+        static bool _loaded;
+        static string SettingsFile => Paths.Settings;
+
+        static double[] Tint(double[] auto)
+        {
+            double[] c = _custom ?? auto;
+            double gray = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+            return c.Select(v => Math.Max(0, Math.Min(255, gray + (v - gray) * _sat))).ToArray();
+        }
+
+        static void Hook()
+        {
+            try
+            {
+                if (!_loaded)
+                {
+                    _loaded = true;
+                    if (System.IO.File.Exists(SettingsFile))
+                        foreach (var line in System.IO.File.ReadAllLines(SettingsFile)) Apply(line);
+                }
+                object u = Utilities();
+                if (u == null) return;
+                var ev = u.GetType().GetEvent("MessageEntered");
+                var handler = Delegate.CreateDelegate(ev.EventHandlerType, typeof(StarLink).GetMethod("OnChat",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static));
+                ev.RemoveEventHandler(u, handler);
+                ev.AddEventHandler(u, handler);
+            }
+            catch (Exception e) { Log(e); }
+        }
+
+        static object Utilities() => Member(null, AccessTools.TypeByName("Sandbox.ModAPI.MyAPIGateway"), "Utilities");
+
+        static void Log(Exception e)
+        {
+            Paths.Write("command_error.txt", e.ToString());
+        }
+
+        static bool Apply(string command)
+        {
+            var p = command.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var any = System.Globalization.NumberStyles.Float;
+            float a, b, c;
+            if (p.Length == 1 && p[0] == "reset") { _sat = 0.35f; _bright = 1f; _custom = null; return true; }
+            if (p.Length == 2 && p[0] == "color" && p[1] == "auto") { _custom = null; return true; }
+            if (p.Length == 2 && float.TryParse(p[1], any, inv, out a) && a >= 0 && a <= 4)
+            {
+                if (p[0] == "sat") { _sat = a; return true; }
+                if (p[0] == "bright") { _bright = a; return true; }
+            }
+            if (p.Length == 4 && p[0] == "color" && float.TryParse(p[1], any, inv, out a)
+                && float.TryParse(p[2], any, inv, out b) && float.TryParse(p[3], any, inv, out c))
+            {
+                _custom = new double[] { a, b, c };
+                return true;
+            }
+            return false;
+        }
+
+        static void OnChat(string message, ref bool sendToOthers)
+        {
+            if (message != "/star2" && !message.StartsWith("/star2 ")) return;
+            sendToOthers = false;
+            try
+            {
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                string reply = "sat 0-4, bright 0-4, color R G B, color auto, reset";
+                if (Apply(message.Substring(6)))
+                {
+                    string color = _custom == null ? "color auto" : string.Format(inv, "color {0} {1} {2}", _custom[0], _custom[1], _custom[2]);
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsFile));
+                    System.IO.File.WriteAllLines(SettingsFile, new[] { "sat " + _sat.ToString(inv), "bright " + _bright.ToString(inv), color });
+                    reply = "sat " + _sat.ToString(inv) + ", bright " + _bright.ToString(inv) + ", " + color;
+                }
+                object u = Utilities();
+                u.GetType().GetMethod("ShowMessage", new[] { typeof(string), typeof(string) }).Invoke(u, new object[] { "Star2", reply });
+            }
+            catch (Exception e) { Log(e); }
+        }
+
+        static double[] _good; static int _held;
+        public static void Update(ref float x, ref float y, ref float z)
+        {
+            try
+            {
+                if (_tick++ % 300 == 0) { Find(); Hook(); }
+                if (_secondary == null) { Strength = 0f; return; }
+
+                Type sector = _sector ?? (_sector = AccessTools.TypeByName("Sandbox.Game.World.MySector"));
+                object camPos = Get(Member(null, sector, "MainCamera"), "Position");
+                Type core = _core ?? (_core = _manager.GetType().Assembly.GetTypes().First(t => t.Name == "RealSunCore"));
+                object api = Get(Member(null, core, "Instance"), "RealSolarSystemsApi");
+                double[] cam = V((_convert ?? (_convert = AccessTools.Method(api.GetType(), "ConvertRealPosToProxy"))).Invoke(api, new[] { camPos }));
+                double[] axis = Unit(V(Get(_manager, "sunAxis")));
+                double[] sun = V(Get(_manager, "cachedSunDir"));
+
+                double[] d1 = V(Get(_primary, "sunPos")).Select((v, i) => v - cam[i]).ToArray();
+                double[] d2 = V(Get(_secondary, "sunPos")).Select((v, i) => v - cam[i]).ToArray();
+                double[] u = d1.Select((v, i) => v - axis[i] * Dot(d1, axis)).ToArray();
+                double[] w = d2.Select((v, i) => v - axis[i] * Dot(d2, axis)).ToArray();
+                double ang = Math.Atan2(Dot(Cross(u, w), axis), Dot(u, w));
+
+                double[] side = Cross(axis, sun);
+                double[] dir = Unit(sun.Select((v, i) => v * Math.Cos(ang) + side[i] * Math.Sin(ang)
+                    + axis[i] * Dot(axis, sun) * (1 - Math.Cos(ang))).ToArray());
+                if (_good != null && Dot(dir, _good) < 0.9998 && _held++ < 3) dir = _good; else { _good = dir; _held = 0; } //HOLD
+                x = (float)dir[0]; y = (float)dir[1]; z = (float)dir[2];
+
+                double horizon = 1.0;
+                var method = _gravity ?? (_gravity = AccessTools.TypeByName("Sandbox.Game.GameSystems.MyGravityProviderSystem").GetMethods().First(m => m.Name == "CalculateNaturalGravityInPoint" && m.GetParameters().Length == 1));
+                double[] g = V(method.Invoke(null, new[] { camPos }));
+                if (Dot(g, g) > 0.01)
+                    horizon = Math.Max(0, Math.Min(1, (-Dot(dir, Unit(g)) + 0.1) / 0.15));
+
+                double ratio = Dot(d1, d1) / Dot(d2, d2) * Power(_secondary) / Power(_primary);
+                Strength = (float)(Math.Min(ratio, 4.0) * horizon) * _bright;
+
+                object color = Get(Get(_secondary, "starInfo"), "EffectColor");
+                double[] rgb = Tint(V(color).Select(v => v * 0.75 + 255 * 0.25).ToArray());
+                Packed = (int)rgb[0] * 65536 + (int)rgb[1] * 256 + (int)rgb[2];
+            }
+            catch (Exception e)
+            {
+                Strength = 0f; _secondary = null;
+                Paths.Write("starlink_error.txt", e.ToString());
+            }
+        }
+    }
+}
