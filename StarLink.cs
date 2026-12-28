@@ -11,6 +11,7 @@ namespace BinaryStarPlugin
     {
         public static float Packed, Strength;
         static object _primary, _secondary, _manager;
+        public static bool Active => _secondary != null;
         static Type _patched;
         static int _tick;
 
@@ -177,11 +178,14 @@ namespace BinaryStarPlugin
                         Plugin.Enabled ? "on" : "off", "res " + Plugin.ShadowResolution });
                     reply = (Plugin.Enabled ? "on" : "off") + ", res " + Plugin.ShadowResolution + ", sat " + _sat.ToString(inv)
                         + ", bright " + _bright.ToString(inv) + ", " + color;
-                    if (message.StartsWith("/star2 res") && !Star2ShadowState.CanResize)
+                    if (Plugin.ShadowResolution != Plugin.StartResolution)
                         reply += " (restart the game to apply the new size)";
                 }
                 object u = Utilities();
-                u.GetType().GetMethod("ShowMessage", new[] { typeof(string), typeof(string) }).Invoke(u, new object[] { "Star2", reply });
+                // The game implements ShowMessage explicitly, so look it up on the interface
+                var show = u.GetType().GetInterfaces().Select(t => t.GetMethod("ShowMessage", new[] { typeof(string), typeof(string) }))
+                    .FirstOrDefault(m => m != null) ?? u.GetType().GetMethod("ShowMessage", new[] { typeof(string), typeof(string) });
+                show?.Invoke(u, new object[] { "Star2", reply });
             }
             catch (Exception e) { Paths.Error(e.ToString()); }
         }
@@ -195,9 +199,13 @@ namespace BinaryStarPlugin
                 if (_secondary == null) { Strength = 0f; return; }
 
                 Type sector = _sector ?? (_sector = AccessTools.TypeByName("Sandbox.Game.World.MySector"));
-                object camPos = Get(Member(null, sector, "MainCamera"), "Position");
+                object camera = Member(null, sector, "MainCamera");
+                if (camera == null) { Strength = 0f; _secondary = null; return; } // world unloading
+                object camPos = Get(camera, "Position");
                 Type core = _core ?? (_core = _manager.GetType().Assembly.GetTypes().First(t => t.Name == "RealSunCore"));
-                object api = Get(Member(null, core, "Instance"), "RealSolarSystemsApi");
+                object session = Member(null, core, "Instance");
+                object api = session == null ? null : Get(session, "RealSolarSystemsApi");
+                if (api == null) { Strength = 0f; _secondary = null; return; }
                 double[] cam = V((_convert ?? (_convert = AccessTools.Method(api.GetType(), "ConvertRealPosToProxy"))).Invoke(api, new[] { camPos }));
                 double[] axis = Unit(V(Get(_manager, "sunAxis")));
                 double[] sun = V(Get(_manager, "cachedSunDir"));

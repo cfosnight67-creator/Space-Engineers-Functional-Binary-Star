@@ -12,8 +12,10 @@ namespace BinaryStarPlugin
     {
         static readonly object _lock = new object();
         static readonly Dictionary<string, string> _done = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        static volatile bool _hooked, _seenLightDir;
+        static volatile bool _hooked, _anyCall, _seenLightDir;
         static int _ticks;
+
+        static void Log(string s) => Paths.Append("shader_loader.txt", DateTime.Now + " " + s);
 
         // Called every game update. If LightDir was compiled before the hook
         // was installed, ask the renderer to reload its shaders, once.
@@ -26,12 +28,13 @@ namespace BinaryStarPlugin
                 var reload = proxy == null ? null : AccessTools.Method(proxy, "ReloadEffects", Type.EmptyTypes);
                 if (reload == null)
                 {
-                    Paths.Error("LightDir not seen, and MyRenderProxy.ReloadEffects() was not found");
+                    Log("LightDir not seen, and MyRenderProxy.ReloadEffects() was not found");
                     return;
                 }
+                Log("LightDir not seen yet, requesting shader reload");
                 reload.Invoke(null, null);
             }
-            catch (Exception e) { Paths.Error(e.ToString()); }
+            catch (Exception e) { Log(e.ToString()); }
         }
 
         static IEnumerable<MethodBase> TargetMethods()
@@ -42,13 +45,14 @@ namespace BinaryStarPlugin
                 m.GetParameters().Length > 0 && m.GetParameters()[0].ParameterType == typeof(string))
                 .Cast<MethodBase>().ToList();
             _hooked = found.Count > 0;
-            if (!_hooked) Paths.Error("no shader compiler methods to hook, star 2 lighting is off");
+            Log("loader started, hooking " + found.Count + " methods");
             return found;
         }
 
         static void Prefix(ref string __0)
         {
             if (__0 == null) return;
+            if (!_anyCall) { _anyCall = true; Log("first hook call: " + __0); }
             // The game can mix separators, e.g. Shaders\Lighting/LightDir.hlsl
             var path = __0.Replace('/', '\\');
             if (!path.EndsWith(@"\Lighting\LightDir.hlsl", StringComparison.OrdinalIgnoreCase)) return;
@@ -58,6 +62,7 @@ namespace BinaryStarPlugin
                 string result;
                 if (!_done.TryGetValue(path, out result))
                 {
+                    Log("LightDir requested as " + __0);
                     result = Build(path);
                     _done[path] = result;
                 }
@@ -72,24 +77,25 @@ namespace BinaryStarPlugin
                 var source = File.ReadAllText(original);
                 if (source.Contains("Star2ShadowMap"))
                 {
-                    Paths.Error("LightDir is already hand-modified, left alone");
+                    Log("LightDir is already hand-modified, left alone");
                     return original;
                 }
                 var patched = ShaderPatch.Apply(source);
                 if (patched == null)
                 {
-                    Paths.Error("LightDir doesn't match the expected lines, star 2 lighting is off");
+                    Log("LightDir doesn't match the expected lines, star 2 lighting is off");
                     return original;
                 }
                 var dir = Path.GetDirectoryName(original);
                 var copy = Path.Combine(dir, "LightDir.BinaryStar.hlsl");
                 File.WriteAllText(Path.Combine(dir, "Star2.hlsli"), Hlsl);
                 File.WriteAllText(copy, patched);
+                Log("using patched copy " + copy);
                 return copy;
             }
             catch (Exception e)
             {
-                Paths.Error(e.ToString());
+                Log(e.ToString());
                 return original;
             }
         }
