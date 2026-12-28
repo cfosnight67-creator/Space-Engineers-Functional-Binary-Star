@@ -12,6 +12,10 @@ To build: `dotnet build -c Release -p:Bin64="<your Space Engineers Bin64 folder>
 1. Minimum: RX580 8GB at 4096 texture resolution
 2. Recommended: RTX 2060 Super at 8192 texture resolution (estimated, not tested)
 
+8192 looks much better, but is much more demanding.
+
+On weaker hardware, run `/star2 res 2048` or `star2 res 1024` it will most likely run.
+
 ## Install (test version)
 1. Install Pulsar and add the Real Stars mod to your world.
 2. Download `BinaryStarPlugin.dll` from the Releases page.
