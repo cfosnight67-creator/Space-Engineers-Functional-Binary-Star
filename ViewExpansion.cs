@@ -6,8 +6,6 @@ using HarmonyLib;
 
 namespace BinaryStarPlugin
 {
-    // Makes room for more views in the DX11 renderer. Star 2's shadow maps use the new ids.
-    // Ids 19+ are the ones MyViewIds already maps to shadow projections 4+.
     internal static class ViewExpansion
     {
         const int Original = 19;
@@ -23,7 +21,6 @@ namespace BinaryStarPlugin
             try
             {
                 var harmony = new Harmony("binarystar.views");
-                // Find everything first, so a missing method means nothing is patched
                 var patches = new[]
                 {
                     P(Method("VRage.Render.Scene.MyScene", "get_ViewCount"), post: nameof(ViewCountPostfix)),
@@ -60,7 +57,6 @@ namespace BinaryStarPlugin
 
         static MethodInfo Method(string type, string name) => AccessTools.Method(Type_(type), name);
 
-        // Replaces owner.field with a longer copy. Slots are filled by make(oldArray) if given.
         static void Grow(Type type, object owner, string field, Func<Array, object> make = null)
         {
             var f = type.GetField(field, All);
@@ -88,7 +84,6 @@ namespace BinaryStarPlugin
             return value;
         }
 
-        // Arrays that already exist. Render thread, before this frame's queries are built.
         static void FramePrefix(object __instance)
         {
             if (_resized) return;
@@ -123,8 +118,7 @@ namespace BinaryStarPlugin
         {
             if (__result == Original) __result = ViewCount;
         }
-
-        // Actors are reused, so this also catches ones first built before the patch
+        
         static void ActorPostfix(object __instance)
         {
             var type = __instance.GetType();
@@ -144,7 +138,6 @@ namespace BinaryStarPlugin
             });
         }
 
-        // The game clears only the first 19 before returning the group to its pool
         static void GroupFreedPrefix(object data)
         {
             var cullData = (Array)data.GetType().GetField("RenderCullData", All).GetValue(data);
