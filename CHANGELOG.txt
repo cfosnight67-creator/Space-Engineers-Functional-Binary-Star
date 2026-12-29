@@ -1,0 +1,34 @@
+Binary Star - Changelog
+
+v0.4
+New
+- Star 2 now scatters in the atmosphere, so the sky lights up with it.
+- Reflections and sky ambient light include Star 2.
+- Distant planets get a second atmosphere glow from Star 2 (needs Real Solar Systems).
+- Clouds are lit by Star 2.
+- Two extra cloud layers on planets with clouds.
+- A fourth shadow cascade covers 400 m to 2 km.
+Changed
+- The renderer's view limit is raised from 22 to 23.
+- Logs are only written when something goes wrong.
+
+v0.3.1
+- Fixed the project file so the source no longer depends on a specific game folder. No in-game changes.
+
+v0.3
+New
+- Spotlight shadows are no longer limited to one. Star 2 has its own shadow slots, so all four spotlight slots are free.
+- The renderer's view limit is raised from 19 to 22 to make room. This is experimental.
+- Star 2 culling is narrowed to the area that can shadow what's on screen.
+Changed
+- Default shadow resolution is now 4096 (was 8192).
+- Settings and logs are now in %APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin. Settings from older versions aren't carried over.
+Fixed
+- /star2 commands now show a reply in chat.
+- Fixed an error when exiting a world.
+
+v0.2.1
+- Added /star2 on and off.
+- Added /star2 res 1024, 2048, 4096 or 8192 (requires a restart).
+- Fixed shadows teleporting.
+- Removed the F9 toggle and diagnostic text files.

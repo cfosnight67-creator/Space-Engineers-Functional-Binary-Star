@@ -25,6 +25,10 @@ namespace BinaryStarPlugin
         public float F13, F23, F33, F43, F14, F24, F34, F44;
         public float G11, G21, G31, G41, G12, G22, G32, G42;
         public float G13, G23, G33, G43, G14, G24, G34, G44;
+        public float SkyStrength, SkyPad0, SkyPad1, SkyPad2;
+        public float PlanetX, PlanetY, PlanetZ, PlanetR;
+        public float H11, H21, H31, H41, H12, H22, H32, H42;
+        public float H13, H23, H33, H43, H14, H24, H34, H44; // read by the atmosphere shader
     }
 
     internal static class Star2ShadowState
@@ -34,6 +38,8 @@ namespace BinaryStarPlugin
         public const float FarHalfExtent = 400.0f;
         public const float MidHalfExtent = 50.0f;
         public static object MidDsv, MidDsvRo, MidSrv;
+        public static object HorizonDsv, HorizonDsvRo, HorizonSrv;
+        public const float HorizonHalfExtent = 2000.0f;
         public static object FarDsv, FarDsvRo, FarSrv;
         public static float BuildHalfExtent; public static float BuildDepth;
         public static int BuildResolution; public static double CamX, CamY, CamZ;
@@ -50,7 +56,7 @@ namespace BinaryStarPlugin
 
         public static double[] LocalRows = new double[16];
 
-        private static bool _allocAttempted;
+        private static bool _allocAttempted, _uploadFailed;
         public static int AllocatedResolution; // 0 until all three maps exist
         private static Type _mappingType;
         private static MethodInfo _unmap;
@@ -115,7 +121,19 @@ namespace BinaryStarPlugin
                 MidSrv = AccessTools.Property(mt, "SrvDepth")?.GetValue(mid, null)
                     ?? AccessTools.Property(mt, "Srv")?.GetValue(mid, null) ?? mid;
             }
-            if (DepthDsv != null && FarDsv != null && MidDsv != null) AllocatedResolution = size;
+            if (dsMgr != null)
+            {
+                int hs = Math.Min(size, 4096);
+                object hz = AccessTools.Method(dsMgr.GetType(), "CreateDepthStencil").Invoke(dsMgr,
+                    new object[] { "Star2ShadowMapHorizon", hs, hs, false, 1, 0 });
+                Type ht = hz.GetType();
+                HorizonDsv = AccessTools.Property(ht, "Dsv")?.GetValue(hz, null) ?? hz;
+                HorizonDsvRo = AccessTools.Property(ht, "Dsv_ro")?.GetValue(hz, null)
+                    ?? AccessTools.Property(ht, "DsvRo")?.GetValue(hz, null) ?? HorizonDsv;
+                HorizonSrv = AccessTools.Property(ht, "SrvDepth")?.GetValue(hz, null)
+                    ?? AccessTools.Property(ht, "Srv")?.GetValue(hz, null) ?? hz;
+            }
+            if (DepthDsv != null && FarDsv != null && MidDsv != null && HorizonDsv != null) AllocatedResolution = size;
         }
 
         static void EnsureConstantBuffer()
@@ -197,6 +215,9 @@ namespace BinaryStarPlugin
                 CurrentConstants.ParamsPad1 = StarLink.Packed;
                 CurrentConstants.ToLightPad = Plugin.Enabled ? StarLink.Strength : 0f;
                 if (!Plugin.Enabled) CurrentConstants.Star2ShadowEnabled = 0f;
+                CurrentConstants.SkyStrength = Plugin.Enabled ? StarLink.SkyStrength : 0f;
+                var planet = StarLink.Planet;
+                CurrentConstants.PlanetX = planet[0]; CurrentConstants.PlanetY = planet[1]; CurrentConstants.PlanetZ = planet[2]; CurrentConstants.PlanetR = planet[3];
                 Marshal.StructureToPtr(CurrentConstants, dataPtr, false);
 
                 foreach (MethodInfo um in dc.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance))
@@ -209,7 +230,7 @@ namespace BinaryStarPlugin
                     }
                 }
             }
-            catch (Exception) { }
+            catch (Exception e) { if (!_uploadFailed) { _uploadFailed = true; Paths.Error("constant upload failed: " + e); } }
             
         }
 
@@ -385,8 +406,7 @@ namespace BinaryStarPlugin
             if (_queryType == null || Star2ShadowState.AllocatedResolution == 0)
                 return;
 
-            float angle = Plugin.OrbitAngleRadians;
-            float toLightX = (float)Math.Cos(angle), toLightY = 0.35f, toLightZ = (float)Math.Sin(angle);
+            float toLightX = 0f, toLightY = 1f, toLightZ = 0f;
             if (queries.Count > 0 && queries[0] != null && _fProjDir != null)
             {
                 object s1Dir = _fProjDir.GetValue(queries[0]);
@@ -431,15 +451,16 @@ namespace BinaryStarPlugin
                 Star2ShadowState.CamY = (double)AccessTools.Field(c0.GetType(), "Y").GetValue(c0);
                 Star2ShadowState.CamZ = (double)AccessTools.Field(c0.GetType(), "Z").GetValue(c0);
             }
-            double[] farRows = null, midRows = null;
+            double[] farRows = null, midRows = null, horizonRows = null;
             bool midOk = Star2ShadowState.MidDsv != null;
-            for (int c = midOk ? 2 : 1; c >= 0; c--) // far first, so near is left in CurrentConstants
+            for (int c = 3; c >= 0; c--) // far first, so near is left in CurrentConstants
             {
-            Star2ShadowState.BuildHalfExtent = c == 2 ? Star2ShadowState.MidHalfExtent : c == 1 ? Star2ShadowState.FarHalfExtent : Star2ShadowState.OrthoHalfExtent;
-            Star2ShadowState.BuildResolution = Star2ShadowState.AllocatedResolution;
+            Star2ShadowState.BuildHalfExtent = c == 3 ? Star2ShadowState.HorizonHalfExtent : c == 2 ? Star2ShadowState.MidHalfExtent : c == 1 ? Star2ShadowState.FarHalfExtent : Star2ShadowState.OrthoHalfExtent;
+            Star2ShadowState.BuildResolution = c == 3 ? Math.Min(Star2ShadowState.AllocatedResolution, 4096) : Star2ShadowState.AllocatedResolution;
             Star2ShadowState.SetOrthoViewProj(toLightX, toLightY, toLightZ, out float fwdX, out float fwdY, out float fwdZ);
             if (c == 1) farRows = (double[])Star2ShadowState.LocalRows.Clone();
             if (c == 2) midRows = (double[])Star2ShadowState.LocalRows.Clone();
+            if (c == 3) horizonRows = (double[])Star2ShadowState.LocalRows.Clone();
 
             object query = Activator.CreateInstance(_queryType);
             object templateProjInfo = null;
@@ -453,8 +474,8 @@ namespace BinaryStarPlugin
                 // keep ViewType = ShadowProjection so slot 3 never collides with Star 1 cascades
             }
 
-            _fDepthBuffer?.SetValue(query, c == 2 ? Star2ShadowState.MidDsv : c == 1 ? Star2ShadowState.FarDsv : Star2ShadowState.DepthDsv);
-            _fDepthBufferRo?.SetValue(query, c == 2 ? Star2ShadowState.MidDsvRo : c == 1 ? Star2ShadowState.FarDsvRo : Star2ShadowState.DepthDsvRo);
+            _fDepthBuffer?.SetValue(query, c == 3 ? Star2ShadowState.HorizonDsv : c == 2 ? Star2ShadowState.MidDsv : c == 1 ? Star2ShadowState.FarDsv : Star2ShadowState.DepthDsv);
+            _fDepthBufferRo?.SetValue(query, c == 3 ? Star2ShadowState.HorizonDsvRo : c == 2 ? Star2ShadowState.MidDsvRo : c == 1 ? Star2ShadowState.FarDsvRo : Star2ShadowState.DepthDsvRo);
             if (_viewportType != null)
             {
                 object vp = Activator.CreateInstance(_viewportType, (float)Star2ShadowState.BuildResolution, (float)Star2ShadowState.BuildResolution);
@@ -535,7 +556,7 @@ namespace BinaryStarPlugin
             _fProjFactor?.SetValue(query, c == 2 ? 1000f : Star2ShadowState.BuildResolution / (Star2ShadowState.BuildHalfExtent * 2.0f));
             _fViewType?.SetValue(query, viewTypeVal);
             // 4, 5, 6 become view ids 19-21, leaving all four spotlight slots free
-            _fViewIndex?.SetValue(query, 6 - c);
+            _fViewIndex?.SetValue(query, c == 3 ? 7 : 6 - c);
 
             FieldInfo fIgnored = AccessTools.Field(_queryType, "IgnoredEntities");
             if (fIgnored != null && fIgnored.GetValue(query) == null)
@@ -558,6 +579,11 @@ namespace BinaryStarPlugin
                     k.G13 = (float)m[2]; k.G23 = (float)m[6]; k.G33 = (float)m[10]; k.G43 = (float)m[14];
                     k.G44 = 1f;
                 }
+            var h = horizonRows;
+                k.H11 = (float)h[0]; k.H21 = (float)h[4]; k.H31 = (float)h[8];  k.H41 = (float)h[12];
+                k.H12 = (float)h[1]; k.H22 = (float)h[5]; k.H32 = (float)h[9];  k.H42 = (float)h[13];
+                k.H13 = (float)h[2]; k.H23 = (float)h[6]; k.H33 = (float)h[10]; k.H43 = (float)h[14];
+                k.H44 = 1f;
             Star2ShadowState.CurrentConstants = k;
             }
             Star2ShadowState.ShadowPassActive = true;
@@ -572,7 +598,6 @@ namespace BinaryStarPlugin
         private static MethodInfo _mStageSetCb;
         private static PropertyInfo _pNativeSrv;
         private static PropertyInfo _pNativeBuf;
-        private static int _diagTick;
 
         static MethodBase TargetMethod()
         {
@@ -651,6 +676,12 @@ namespace BinaryStarPlugin
                 object midSrv = _pNativeSrv.GetValue(Star2ShadowState.MidSrv, null);
                 if (midSrv != null)
                     _mStageSetSrv?.Invoke(stage, new object[] { 32, midSrv });
+            }
+            if (Star2ShadowState.ShadowPassActive && Star2ShadowState.HorizonSrv != null && _pNativeSrv != null)
+            {
+                object hzSrv = _pNativeSrv.GetValue(Star2ShadowState.HorizonSrv, null);
+                if (hzSrv != null)
+                    _mStageSetSrv?.Invoke(stage, new object[] { 33, hzSrv });
             }
             object nativeBuf = null;
             if (Star2ShadowState.ConstantBuffer != null)

@@ -10,6 +10,8 @@ namespace BinaryStarPlugin
     internal static class StarLink
     {
         public static float Packed, Strength;
+        public static volatile float[] ToStar;
+        public static float SkyStrength; // like Strength, without the horizon fade
         static object _primary, _secondary, _manager;
         public static bool Active => _secondary != null;
         static Type _patched;
@@ -17,7 +19,7 @@ namespace BinaryStarPlugin
 
         static readonly Dictionary<string, Func<object, object>> _members = new Dictionary<string, Func<object, object>>();
         static Type _sector, _core;
-        static MethodInfo _convert, _gravity;
+        static MethodInfo _convert, _closestPlanet;
 
         static object Member(object o, Type t, string n)
         {
@@ -190,22 +192,40 @@ namespace BinaryStarPlugin
             catch (Exception e) { Paths.Error(e.ToString()); }
         }
 
+        static bool _planetFailed;
+        public static float[] Planet = new float[4]; // center relative to camera, radius
+
+        static void SetPlanet(object camPos)
+        {
+            var next = new float[4];
+            var find = _closestPlanet ?? (_closestPlanet = AccessTools.TypeByName("Sandbox.Game.Entities.MyGamePruningStructure")
+                .GetMethods().First(m => m.Name == "GetClosestPlanet" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == camPos.GetType()));
+            object planet = find.Invoke(null, new[] { camPos });
+            if (planet != null)
+            {
+                double[] center = V(AccessTools.Method(Get(planet, "PositionComp").GetType(), "GetPosition", Type.EmptyTypes).Invoke(Get(planet, "PositionComp"), null));
+                double[] eye = V(camPos);
+                for (int i = 0; i < 3; i++) next[i] = (float)(center[i] - eye[i]);
+                next[3] = Convert.ToSingle(Get(planet, "AverageRadius"));
+            }
+            Planet = next;
+        }
         static double[] _good; static int _held;
         public static void Update(ref float x, ref float y, ref float z)
         {
             try
             {
                 if (_tick++ % 300 == 0) { Find(); Hook(); }
-                if (_secondary == null) { Strength = 0f; return; }
+                if (_secondary == null) { Strength = SkyStrength = 0f; return; }
 
                 Type sector = _sector ?? (_sector = AccessTools.TypeByName("Sandbox.Game.World.MySector"));
                 object camera = Member(null, sector, "MainCamera");
-                if (camera == null) { Strength = 0f; _secondary = null; return; } // world unloading
+                if (camera == null) { Strength = SkyStrength = 0f; _secondary = null; return; } // world unloading
                 object camPos = Get(camera, "Position");
                 Type core = _core ?? (_core = _manager.GetType().Assembly.GetTypes().First(t => t.Name == "RealSunCore"));
                 object session = Member(null, core, "Instance");
                 object api = session == null ? null : Get(session, "RealSolarSystemsApi");
-                if (api == null) { Strength = 0f; _secondary = null; return; }
+                if (api == null) { Strength = SkyStrength = 0f; _secondary = null; return; }
                 double[] cam = V((_convert ?? (_convert = AccessTools.Method(api.GetType(), "ConvertRealPosToProxy"))).Invoke(api, new[] { camPos }));
                 double[] axis = Unit(V(Get(_manager, "sunAxis")));
                 double[] sun = V(Get(_manager, "cachedSunDir"));
@@ -221,15 +241,15 @@ namespace BinaryStarPlugin
                     + axis[i] * Dot(axis, sun) * (1 - Math.Cos(ang))).ToArray());
                 if (_good != null && Dot(dir, _good) < 0.9998 && _held++ < 3) dir = _good; else { _good = dir; _held = 0; } //HOLD
                 x = (float)dir[0]; y = (float)dir[1]; z = (float)dir[2];
+                ToStar = new[] { x, y, z };
 
-                double horizon = 1.0;
-                var method = _gravity ?? (_gravity = AccessTools.TypeByName("Sandbox.Game.GameSystems.MyGravityProviderSystem").GetMethods().First(m => m.Name == "CalculateNaturalGravityInPoint" && m.GetParameters().Length == 1));
-                double[] g = V(method.Invoke(null, new[] { camPos }));
-                if (Dot(g, g) > 0.01)
-                    horizon = Math.Max(0, Math.Min(1, (-Dot(dir, Unit(g)) + 0.1) / 0.15));
+                double horizon = 1.0; // night is now worked out per pixel in the shader
+                try { SetPlanet(camPos); } catch (Exception e) { Planet = new float[4]; if (!_planetFailed) { _planetFailed = true; Paths.Error("planet lookup failed: " + e); } }
 
                 double ratio = Dot(d1, d1) / Dot(d2, d2) * Power(_secondary) / Power(_primary);
                 Strength = (float)(Math.Min(ratio, 4.0) * horizon) * _bright;
+                // The scattering maths handles sunset itself, so the sky must not fade early
+                SkyStrength = (float)Math.Min(ratio, 4.0) * _bright;
 
                 object color = Get(Get(_secondary, "starInfo"), "EffectColor");
                 double[] rgb = Tint(V(color).Select(v => v * 0.75 + 255 * 0.25).ToArray());
@@ -237,7 +257,7 @@ namespace BinaryStarPlugin
             }
             catch (Exception e)
             {
-                Strength = 0f; _secondary = null;
+                Strength = SkyStrength = 0f; _secondary = null;
                 Paths.Error(e.ToString());
             }
         }

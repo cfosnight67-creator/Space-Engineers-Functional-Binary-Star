@@ -12,7 +12,7 @@ namespace BinaryStarPlugin
     {
         static readonly object _lock = new object();
         static readonly Dictionary<string, string> _done = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        static volatile bool _hooked, _anyCall, _seenLightDir;
+        static volatile bool _hooked, _seenLightDir, _seenAtmosphere;
         static int _ticks;
 
         static void Log(string s) => Paths.Append("shader_loader.txt", DateTime.Now + " " + s);
@@ -21,7 +21,7 @@ namespace BinaryStarPlugin
         // was installed, ask the renderer to reload its shaders, once.
         public static void Tick()
         {
-            if (!_hooked || _ticks > 300 || ++_ticks != 300 || _seenLightDir) return;
+            if (!_hooked || _ticks > 300 || ++_ticks != 300 || (_seenLightDir && _seenAtmosphere)) return;
             try
             {
                 var proxy = AccessTools.TypeByName("VRageRender.MyRenderProxy");
@@ -31,7 +31,6 @@ namespace BinaryStarPlugin
                     Log("LightDir not seen, and MyRenderProxy.ReloadEffects() was not found");
                     return;
                 }
-                Log("LightDir not seen yet, requesting shader reload");
                 reload.Invoke(null, null);
             }
             catch (Exception e) { Log(e.ToString()); }
@@ -45,25 +44,25 @@ namespace BinaryStarPlugin
                 m.GetParameters().Length > 0 && m.GetParameters()[0].ParameterType == typeof(string))
                 .Cast<MethodBase>().ToList();
             _hooked = found.Count > 0;
-            Log("loader started, hooking " + found.Count + " methods");
             return found;
         }
 
         static void Prefix(ref string __0)
         {
             if (__0 == null) return;
-            if (!_anyCall) { _anyCall = true; Log("first hook call: " + __0); }
             // The game can mix separators, e.g. Shaders\Lighting/LightDir.hlsl
             var path = __0.Replace('/', '\\');
-            if (!path.EndsWith(@"\Lighting\LightDir.hlsl", StringComparison.OrdinalIgnoreCase)) return;
-            _seenLightDir = true;
+            if (CloudShader.Redirect(path, ref __0)) return;
+            bool lightDir = path.EndsWith(@"\Lighting\LightDir.hlsl", StringComparison.OrdinalIgnoreCase);
+            bool atmosphere = path.EndsWith(@"\Atmosphere\AtmosphereGBuffer.hlsl", StringComparison.OrdinalIgnoreCase) || path.EndsWith(@"\Atmosphere\AtmosphereEnv.hlsl", StringComparison.OrdinalIgnoreCase);
+            if (!lightDir && !atmosphere) return;
+            if (lightDir) _seenLightDir = true; else _seenAtmosphere = true;
             lock (_lock)
             {
                 string result;
                 if (!_done.TryGetValue(path, out result))
                 {
-                    Log("LightDir requested as " + __0);
-                    result = Build(path);
+                    result = lightDir ? Build(path) : AtmospherePatch.Build(path);
                     _done[path] = result;
                 }
                 __0 = result;
@@ -77,7 +76,6 @@ namespace BinaryStarPlugin
                 var source = File.ReadAllText(original);
                 if (source.Contains("Star2ShadowMap"))
                 {
-                    Log("LightDir is already hand-modified, left alone");
                     return original;
                 }
                 var patched = ShaderPatch.Apply(source);
@@ -90,7 +88,6 @@ namespace BinaryStarPlugin
                 var copy = Path.Combine(dir, "LightDir.BinaryStar.hlsl");
                 File.WriteAllText(Path.Combine(dir, "Star2.hlsli"), Hlsl);
                 File.WriteAllText(copy, patched);
-                Log("using patched copy " + copy);
                 return copy;
             }
             catch (Exception e)
@@ -104,6 +101,7 @@ namespace BinaryStarPlugin
 Texture2D<float> Star2ShadowMap : register(t30);
 Texture2D<float> Star2ShadowMapFar : register(t31);
 Texture2D<float> Star2ShadowMapMid : register(t32);
+Texture2D<float> Star2ShadowMapHorizon : register(t33);
 
 cbuffer Star2ShadowConstants : register(b7)
 {
@@ -115,6 +113,9 @@ cbuffer Star2ShadowConstants : register(b7)
     float  _star2ToLightPad;
     matrix Star2FarViewProj;
     matrix Star2MidViewProj;
+    float4 _star2Sky;
+    float4 Star2Planet;
+    matrix Star2HorizonViewProj;
 };
 
 float SampleStar2Cascade(Texture2D<float> map, matrix viewProj, float bias, float3 worldPos, out float weight)
@@ -163,7 +164,10 @@ float SampleStar2Shadow(float3 worldPos)
     float midW;
     float midLit = SampleStar2Cascade(Star2ShadowMapMid, Star2MidViewProj, 0.00003f, worldPos, midW);
     midW *= 1.0f - smoothstep(40.0f, 50.0f, length(worldPos)); // MID BLEND
-    return lerp(lerp(lerp(1.0f, farLit, farW), midLit, midW), nearLit, nearW);
+    float horizonW;
+    float horizonLit = SampleStar2Cascade(Star2ShadowMapHorizon, Star2HorizonViewProj, 0.0000625f, worldPos, horizonW);
+    horizonW *= 1.0f - smoothstep(1600.0f, 2000.0f, length(worldPos)); // HORIZON CUTOFF
+    return lerp(lerp(lerp(lerp(1.0f, horizonLit, horizonW), farLit, farW), midLit, midW), nearLit, nearW);
 }
 
 // Evaluates Star 2 diffuse + specular lighting using the engine's CalculateLight BRDF
@@ -181,7 +185,16 @@ float3 EvalStar2Light(SurfaceInterface input, float sun2Shadow)
         frame_.Light.directionalLightDiffuseFactor,
         frame_.Light.directionalLightSpecularFactor
     );
-    return star2Lit * saturate(sun2Shadow);
+    float day = 1.0f;
+    if (Star2Planet.w > 0.0f)
+    {
+        float3 d = input.position - Star2Planet.xyz;
+        float dist = max(length(d), 1.0f);
+        float s = saturate(Star2Planet.w / dist);
+        float limit = -sqrt(1.0f - s * s);
+        day = smoothstep(limit - 0.08f, limit + 0.04f, dot(d / dist, toLight));
+    }
+    return star2Lit * saturate(sun2Shadow) * day;
 }
 
 ";

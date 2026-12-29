@@ -7,8 +7,8 @@ namespace BinaryStarPlugin
     // Only culling changes; the shadow maps are drawn with the same projection as before.
     internal static class Star2ViewCull
     {
-        static bool _failed, _logged;
-        static void Log(string t) { try { System.IO.File.AppendAllText(Environment.ExpandEnvironmentVariables(@"%APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin\cull.txt"), t); } catch { } }
+        static bool _failed;
+        static void Log(string t) { try { System.IO.File.AppendAllText(Environment.ExpandEnvironmentVariables(@"%APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin\log.txt"), t); } catch { } }
 
         static object Get(object owner, Type type, string name)
         {
@@ -65,7 +65,6 @@ namespace BinaryStarPlugin
                 Narrow(m, 1, minY - pad, maxY + pad);
             }
             catch (Exception e) { _failed = true; Log("view culling off: " + e + "\n"); }
-            if (!_logged && !_failed) { _logged = true; Log("view culling active\n"); }
         }
 
         static double Len(double[] v) => Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
