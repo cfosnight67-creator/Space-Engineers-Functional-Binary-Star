@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     internal static class StarLink
     {
@@ -72,7 +72,7 @@ namespace BinaryStarPlugin
                 if (_patched != t)
                 {
                     var update = AccessTools.Method(primary.GetType(), "Update");
-                    new Harmony("binarystar.primary").Patch(update,
+                    new Harmony("truebinarystar.primary").Patch(update,
                         postfix: new HarmonyMethod(typeof(StarLink), nameof(OnlyPrimary)));
                     _patched = t;
                 }

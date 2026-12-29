@@ -1,7 +1,7 @@
 using System;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     // "Always aim at sun": skip a hidden star, then take the brighter one, then the larger one.
     internal static class CtcPatch
@@ -13,7 +13,7 @@ namespace BinaryStarPlugin
             try
             {
                 var type = AccessTools.TypeByName("SpaceEngineers.Game.EntityComponents.Blocks.MySunTrackingComponent");
-                new Harmony("BinaryStarPlugin").Patch(AccessTools.Method(type, "AimToSun"),
+                new Harmony("TrueBinaryStarPlugin").Patch(AccessTools.Method(type, "AimToSun"),
                     postfix: new HarmonyMethod(typeof(CtcPatch), nameof(Postfix)));
             }
             catch (Exception e) { Paths.Error("CTC patch failed: " + e); }

@@ -1,14 +1,14 @@
 using System;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     // Shrinks star 2's culling box to the part that can shadow something on screen.
     // Only culling changes; the shadow maps are drawn with the same projection as before.
     internal static class Star2ViewCull
     {
         static bool _failed;
-        static void Log(string t) { try { System.IO.File.AppendAllText(Environment.ExpandEnvironmentVariables(@"%APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin\log.txt"), t); } catch { } }
+        static void Log(string t) { try { System.IO.File.AppendAllText(Environment.ExpandEnvironmentVariables(@"%APPDATA%\Pulsar\Legacy\Local\TrueBinaryStarPlugin\log.txt"), t); } catch { } }
 
         static object Get(object owner, Type type, string name)
         {

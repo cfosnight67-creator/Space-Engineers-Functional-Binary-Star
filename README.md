@@ -1,10 +1,10 @@
-# Binary Star (Space Engineers 1 plugin)
+# True Binary Star (Space Engineers 1 plugin)
 
 Adds a second star with its own light and shadows. Requires Pulsar and the Real Stars mod.
 
 **Early test version.** Lighting, shadows and chat settings work on game version 1.211.018. Other setups are untested.
 
-Logs and settings are in `%APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin`. The plugin writes `LightDir.BinaryStar.hlsl` and `Star2.hlsli` into the game's `Content\Shaders\Lighting` folder; the original files are not changed.
+Logs and settings are in `%APPDATA%\Pulsar\Legacy\Local\TrueBinaryStarPlugin`. The plugin writes `LightDir.TrueBinaryStar.hlsl` and `Star2.hlsli` into the game's `Content\Shaders\Lighting` folder; the original files are not changed.
 
 To build: `dotnet build -c Release -p:Bin64="<your Space Engineers Bin64 folder>"`
 
@@ -18,12 +18,12 @@ On weaker hardware, run `/star2 res 2048` or `/star2 res 1024` it will most like
 
 ## Install (test version)
 1. Install Pulsar and add the Real Stars mod to your world.
-2. Download `BinaryStarPlugin.dll` from the Releases page.
+2. Download `TrueBinaryStarPlugin.dll` from the Releases page.
 3. Right-click the file, open Properties and tick **Unblock** if it's there.
-4. Put it in `%APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin` (create the folder if needed).
+4. Put it in `%APPDATA%\Pulsar\Legacy\Local\TrueBinaryStarPlugin` (create the folder if needed).
 5. Start the game through Pulsar, enable the plugin in the **Plugins** menu and restart.
 
-If something breaks, send the log files from `%APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin`,
+If something breaks, send the log files from `%APPDATA%\Pulsar\Legacy\Local\TrueBinaryStarPlugin`,
 `%APPDATA%\SpaceEngineers\SpaceEngineers.log` and your game version.
 
 ## Chat commands

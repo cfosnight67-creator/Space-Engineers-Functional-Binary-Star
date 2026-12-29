@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     [StructLayout(LayoutKind.Sequential, Pack = 16)]
     internal struct Star2ShadowConstantsData

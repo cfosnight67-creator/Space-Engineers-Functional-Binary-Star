@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     // Makes room for more views in the DX11 renderer. Star 2's shadow maps use the new ids.
     // Ids 19+ are the ones MyViewIds already maps to shadow projections 4+.
@@ -22,7 +22,7 @@ namespace BinaryStarPlugin
         {
             try
             {
-                var harmony = new Harmony("binarystar.views");
+                var harmony = new Harmony("truebinarystar.views");
                 // Find everything first, so a missing method means nothing is patched
                 var patches = new[]
                 {

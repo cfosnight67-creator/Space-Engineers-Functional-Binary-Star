@@ -5,12 +5,12 @@ using System.Linq.Expressions;
 using System.Reflection;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     // Real Solar Systems draws a distant planet's glow for one sun. This draws it again for star 2.
     internal static class ProxyAtmosphere
     {
-        static readonly Harmony _harmony = new Harmony("binarystar.proxy");
+        static readonly Harmony _harmony = new Harmony("truebinarystar.proxy");
         static readonly HashSet<Type> _seen = new HashSet<Type>();
         static int _ticks;
         static bool _billboardHooked, _failed;
@@ -39,7 +39,7 @@ namespace BinaryStarPlugin
             catch (Exception e) { _failed = true; Paths.Error("distant atmosphere off: " + e); }
         }
 
-        public static void Unhook() => _harmony.UnpatchAll("binarystar.proxy");
+        public static void Unhook() => _harmony.UnpatchAll("truebinarystar.proxy");
 
         static object Member(object owner, Type type, string name)
         {

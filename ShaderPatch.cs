@@ -1,4 +1,4 @@
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     internal static class ShaderPatch
     {

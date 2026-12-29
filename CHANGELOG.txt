@@ -1,4 +1,4 @@
-Binary Star - Changelog
+True Binary Star - Changelog
 
 v0.4.1
 Fixed
@@ -26,7 +26,7 @@ New
 - Star 2 culling is narrowed to the area that can shadow what's on screen.
 Changed
 - Default shadow resolution is now 4096 (was 8192).
-- Settings and logs are now in %APPDATA%\Pulsar\Legacy\Local\BinaryStarPlugin. Settings from older versions aren't carried over.
+- Settings and logs are now in %APPDATA%\Pulsar\Legacy\Local\TrueBinaryStarPlugin. Settings from older versions aren't carried over.
 Fixed
 - /star2 commands now show a reply in chat.
 - Fixed an error when exiting a world.

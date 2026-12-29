@@ -5,7 +5,7 @@ using System.IO;
 using System.Reflection;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     internal static class CloudShader
     {
@@ -26,7 +26,7 @@ namespace BinaryStarPlugin
                         return true;
                     }
                     string dir = Path.GetDirectoryName(path);
-                    string copy = Path.Combine(dir, "Clouds.BinaryStar.hlsl");
+                    string copy = Path.Combine(dir, "Clouds.TrueBinaryStar.hlsl");
                     File.WriteAllText(Path.Combine(dir, "Star2Clouds.hlsli"), Hlsl);
                     File.WriteAllText(copy, source
                         .Replace(Entry, "#include \"Star2Clouds.hlsli\"\n\n" + Entry)

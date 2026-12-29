@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     // Adds star 2's scattering to the sky: the game's own atmosphere function, run a second time.
     internal static class AtmospherePatch
@@ -25,7 +25,7 @@ namespace BinaryStarPlugin
                     return original;
                 }
                 var dir = Path.GetDirectoryName(original);
-                var copy = Path.Combine(dir, Path.GetFileNameWithoutExtension(original) + ".BinaryStar.hlsl");
+                var copy = Path.Combine(dir, Path.GetFileNameWithoutExtension(original) + ".TrueBinaryStar.hlsl");
                 File.WriteAllText(Path.Combine(dir, "Star2Atmosphere.hlsli"), Hlsl);
                 File.WriteAllText(copy, source
                     .Replace(Include, Include + "\n#include \"Star2Atmosphere.hlsli\"")

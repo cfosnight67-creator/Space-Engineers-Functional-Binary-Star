@@ -1,4 +1,4 @@
-// Binary star lighting. Include after Light.hlsli.
+// True binary star lighting. Include after Light.hlsli.
 Texture2D<float> Star2ShadowMap : register(t30);
 Texture2D<float> Star2ShadowMapFar : register(t31);
 Texture2D<float> Star2ShadowMapMid : register(t32);

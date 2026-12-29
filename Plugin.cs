@@ -2,7 +2,7 @@ using System;
 using HarmonyLib;
 using VRage.Plugins;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     public class Plugin : IPlugin
     {
@@ -16,7 +16,7 @@ namespace BinaryStarPlugin
             StartResolution = ShadowResolution;
             ViewExpansion.Apply();
             CtcPatch.Apply();
-            try { new Harmony("BinaryStarPlugin").PatchAll(); }
+            try { new Harmony("TrueBinaryStarPlugin").PatchAll(); }
             catch (Exception ex) { Paths.Error(ex.ToString()); }
         }
 
@@ -32,9 +32,9 @@ namespace BinaryStarPlugin
             {
                 StarLink.Unhook();
                 ProxyAtmosphere.Unhook();
-                new Harmony("BinaryStarPlugin").UnpatchAll("BinaryStarPlugin");
-                new Harmony("binarystar.views").UnpatchAll("binarystar.views");
-                new Harmony("binarystar.primary").UnpatchAll("binarystar.primary");
+                new Harmony("TrueBinaryStarPlugin").UnpatchAll("TrueBinaryStarPlugin");
+                new Harmony("truebinarystar.views").UnpatchAll("truebinarystar.views");
+                new Harmony("truebinarystar.primary").UnpatchAll("truebinarystar.primary");
             }
             catch (Exception ex) { Paths.Error(ex.ToString()); }
         }

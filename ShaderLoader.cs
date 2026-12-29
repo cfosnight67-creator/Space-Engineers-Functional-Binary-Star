@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 
-namespace BinaryStarPlugin
+namespace TrueBinaryStarPlugin
 {
     [HarmonyPatch]
     internal static class ShaderLoader
@@ -85,7 +85,7 @@ namespace BinaryStarPlugin
                     return original;
                 }
                 var dir = Path.GetDirectoryName(original);
-                var copy = Path.Combine(dir, "LightDir.BinaryStar.hlsl");
+                var copy = Path.Combine(dir, "LightDir.TrueBinaryStar.hlsl");
                 File.WriteAllText(Path.Combine(dir, "Star2.hlsli"), Hlsl);
                 File.WriteAllText(copy, patched);
                 return copy;
@@ -97,7 +97,7 @@ namespace BinaryStarPlugin
             }
         }
 
-        const string Hlsl = @"// Binary star lighting. Include after Light.hlsli.
+        const string Hlsl = @"// True binary star lighting. Include after Light.hlsli.
 Texture2D<float> Star2ShadowMap : register(t30);
 Texture2D<float> Star2ShadowMapFar : register(t31);
 Texture2D<float> Star2ShadowMapMid : register(t32);
