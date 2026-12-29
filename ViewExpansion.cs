@@ -10,7 +10,7 @@ namespace BinaryStarPlugin
     {
         const int Original = 19;
         const int ViewCount = 22;
-        const int SingleDepthId = 9; // first spotlight view, template for detail settings
+        const int SingleDepthId = 9; 
         static bool _resized, _patched;
         public static bool Ready { get; private set; }
 
