@@ -1,5 +1,9 @@
 True Binary Star - Changelog
 
+v0.4.2
+Changed
+- Renamed the plugin, assembly and DLL to TrueBinaryStarPlugin.
+
 v0.4.1
 Fixed
 - Turrets set to "Always aim at sun" now aim at one star instead of between them.
