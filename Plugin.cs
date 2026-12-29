@@ -15,6 +15,7 @@ namespace BinaryStarPlugin
             StarLink.LoadSettings();
             StartResolution = ShadowResolution;
             ViewExpansion.Apply();
+            CtcPatch.Apply();
             try { new Harmony("BinaryStarPlugin").PatchAll(); }
             catch (Exception ex) { Paths.Error(ex.ToString()); }
         }

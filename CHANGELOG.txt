@@ -1,5 +1,9 @@
 Binary Star - Changelog
 
+v0.4.1
+Fixed
+- Turrets set to "Always aim at sun" now aim at one star instead of between them.
+
 v0.4
 New
 - Star 2 now scatters in the atmosphere, so the sky lights up with it.

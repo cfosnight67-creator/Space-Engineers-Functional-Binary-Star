@@ -14,6 +14,7 @@ namespace BinaryStarPlugin
         public static float SkyStrength; // like Strength, without the horizon fade
         static object _primary, _secondary, _manager;
         public static bool Active => _secondary != null;
+        public static volatile double[] AimData;
         static Type _patched;
         static int _tick;
 
@@ -247,6 +248,9 @@ namespace BinaryStarPlugin
                 try { SetPlanet(camPos); } catch (Exception e) { Planet = new float[4]; if (!_planetFailed) { _planetFailed = true; Paths.Error("planet lookup failed: " + e); } }
 
                 double ratio = Dot(d1, d1) / Dot(d2, d2) * Power(_secondary) / Power(_primary);
+                double bigger = Convert.ToDouble(Get(Get(_secondary, "starInfo"), "Radius")) > Convert.ToDouble(Get(Get(_primary, "starInfo"), "Radius")) ? 1 : 0;
+                double[] main = Unit(sun);
+                AimData = new double[] { main[0], main[1], main[2], x, y, z, ratio, bigger };
                 Strength = (float)(Math.Min(ratio, 4.0) * horizon) * _bright;
                 // The scattering maths handles sunset itself, so the sky must not fade early
                 SkyStrength = (float)Math.Min(ratio, 4.0) * _bright;
