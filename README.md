@@ -14,7 +14,7 @@ To build: `dotnet build -c Release -p:Bin64="<your Space Engineers Bin64 folder>
 
 8192 looks much better, but is much more demanding.
 
-On weaker hardware, run `/star2 res 2048` or `star2 res 1024` it will most likely run.
+On weaker hardware, run `/star2 res 2048` or `/star2 res 1024` it will most likely run.
 
 ## Install (test version)
 1. Install Pulsar and add the Real Stars mod to your world.
@@ -31,8 +31,7 @@ If something breaks, send the log files from `%APPDATA%\Pulsar\Legacy\Local\Bina
 `/star2 res` requires a game restart to take effect
 
 ## Known limits
-- No Star 2 shadows beyond 400 m. 
-- Uses about 192 MB of VRAM for Star 2 shadow maps at 4096 texture resolution.
+- Uses about 256 MB of VRAM for Star 2 shadow maps at 4096 texture resolution.
 
 ## Legal
 Unofficial modification for Space Engineers. Not affiliated with or endorsed by Keen Software House. Space Engineers and its assets belong to Keen Software House. Requires a legally owned copy of the game. The MIT license covers only this plugin's own code.
