@@ -32,6 +32,7 @@ If something breaks, send the log files from `%APPDATA%\Pulsar\Legacy\Local\Bina
 
 ## Known limits
 - Uses about 256 MB of VRAM for Star 2 shadow maps at 4096 texture resolution.
+- Currently a bug causing star2 to not render shadows after world change. currently requires a restart, as i have to find a fix.
 
 ## Legal
 Unofficial modification for Space Engineers. Not affiliated with or endorsed by Keen Software House. Space Engineers and its assets belong to Keen Software House. Requires a legally owned copy of the game. The MIT license covers only this plugin's own code.
